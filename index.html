@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pomodoro Timer Enhanced</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom scrollbar for task list */
+        .task-list::-webkit-scrollbar {
+            width: 6px;
+        }
+        .task-list::-webkit-scrollbar-track {
+            background: #2d3748; /* gray-800 */
+        }
+        .task-list::-webkit-scrollbar-thumb {
+            background: #4a5568; /* gray-600 */
+            border-radius: 3px;
+        }
+        .task-list::-webkit-scrollbar-thumb:hover {
+            background: #718096; /* gray-500 */
+        }
+        /* Hide number input spinners */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+        /* Sidebar transition */
+        .sidebar-transition {
+            transition: width 300ms ease-in-out;
+        }
+        /* Focus mode transition */
+        .focus-mode-active {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white flex h-screen transition-all duration-300">
+
+    <!-- Audio element for custom alarm -->
+    <audio id="custom-alarm-sound" preload="auto"></audio>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="bg-gray-800 p-4 flex flex-col sidebar-transition w-64">
+        <div class="flex items-center justify-between mb-8 flex-shrink-0">
+            <h1 id="sidebar-title" class="text-2xl font-bold text-sky-400 whitespace-nowrap overflow-hidden">Pomofocus</h1>
+            <button id="toggle-sidebar-btn" class="p-2 rounded-full hover:bg-gray-700">
+                <svg id="sidebar-icon-left" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                <svg id="sidebar-icon-right" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="hidden"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+        </div>
+        
+        <div id="sidebar-content" class="flex-grow overflow-y-auto overflow-x-hidden">
+            <p class="text-gray-400 text-sm mb-4">Sesi Pomodoro Selesai: <span id="pomodoros-completed">0</span></p>
+        </div>
+        <div id="sidebar-buttons" class="space-y-2 flex-shrink-0">
+            <button id="settings-btn" class="w-full flex items-center gap-2 p-2 rounded-md hover:bg-gray-700">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="flex-shrink-0"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 0 2l-.15.08a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1 0-2l.15.08a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                <span class="sidebar-text">Pengaturan</span>
+            </button>
+            <button id="focus-mode-btn" class="w-full flex items-center gap-2 p-2 rounded-md hover:bg-gray-700">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="flex-shrink-0"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                <span class="sidebar-text">Mode Fokus</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto">
+        
+        <!-- Timer Section -->
+        <section id="timer-section" class="max-w-md mx-auto bg-gray-800/50 rounded-2xl p-6 sm:p-8 shadow-2xl border border-gray-700/50">
+            <div class="flex justify-center gap-2 mb-4">
+                <button data-mode="work" class="mode-btn px-4 py-1 text-sm rounded-full transition">Fokus</button>
+                <button data-mode="shortBreak" class="mode-btn px-4 py-1 text-sm rounded-full transition">Istirahat</button>
+                <button data-mode="longBreak" class="mode-btn px-4 py-1 text-sm rounded-full transition">Rehat</button>
+            </div>
+
+            <div class="text-center my-8">
+                <h2 id="time-display" class="text-8xl font-black tracking-tighter">25:00</h2>
+                <p id="mode-text" class="text-gray-400 mt-2">Fokus</p>
+            </div>
+
+            <div class="w-full bg-gray-700 rounded-full h-2.5 mb-8">
+                <div id="progress-bar" class="h-2.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+
+            <div class="flex justify-center gap-4">
+                <button id="start-pause-btn" class="px-12 py-3 text-xl font-semibold bg-white text-gray-900 rounded-lg hover:bg-gray-200 transition shadow-lg">START</button>
+                <button id="reset-btn" class="p-3 bg-gray-700 rounded-lg hover:bg-gray-600 transition">
+                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M21 21v-5h-5"/></svg>
+                </button>
+            </div>
+        </section>
+
+        <!-- Other Sections (To-Do & Stats) -->
+        <div id="other-sections" class="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- To-Do List Section -->
+            <section class="bg-gray-800/50 rounded-2xl p-6 border border-gray-700/50">
+                <h3 class="text-xl font-bold mb-4">Daftar Tugas</h3>
+                <form id="add-task-form" class="flex gap-2 mb-4">
+                    <input id="new-task-input" type="text" placeholder="Tambah tugas baru..." class="flex-grow bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    <button type="submit" class="bg-sky-500 p-3 rounded-lg hover:bg-sky-600 transition">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                    </button>
+                </form>
+                <ul id="task-list" class="task-list space-y-2 max-h-60 overflow-y-auto pr-2">
+                    <!-- Tasks will be rendered here by JS -->
+                </ul>
+            </section>
+
+            <!-- Statistics Section -->
+            <section class="bg-gray-800/50 rounded-2xl p-6 border border-gray-700/50">
+                <h3 class="text-xl font-bold mb-4">Statistik Produktivitas</h3>
+                <div class="grid grid-cols-2 gap-4 mb-6 text-center">
+                    <div class="bg-gray-700/50 p-4 rounded-lg">
+                        <p id="total-focus-time" class="text-2xl font-bold">0 menit</p>
+                        <p class="text-sm text-gray-400">Total Waktu Fokus</p>
+                    </div>
+                    <div class="bg-gray-700/50 p-4 rounded-lg">
+                        <p id="total-tasks-completed" class="text-2xl font-bold">0</p>
+                        <p class="text-sm text-gray-400">Tugas Selesai</p>
+                    </div>
+                </div>
+                <div id="stats-chart" class="h-48 flex items-end justify-around gap-2 p-4 border border-gray-700 rounded-lg">
+                    <!-- Chart bars will be rendered here by JS -->
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="hidden fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50">
+        <div class="bg-gray-800 rounded-lg p-8 w-full max-w-md relative">
+            <button id="close-settings-btn" class="absolute top-4 right-4 text-gray-400 hover:text-white">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+            <h3 class="text-2xl font-bold mb-6">Pengaturan</h3>
+            <form id="settings-form" class="space-y-4">
+                <h4 class="text-lg font-semibold border-b border-gray-700 pb-2">Timer</h4>
+                <div>
+                    <label for="work-duration" class="block text-sm font-medium text-gray-300 mb-1">Waktu Fokus (menit)</label>
+                    <input type="number" name="work" id="work-duration" min="1" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500">
+                </div>
+                <div>
+                    <label for="short-break-duration" class="block text-sm font-medium text-gray-300 mb-1">Istirahat Singkat (menit)</label>
+                    <input type="number" name="shortBreak" id="short-break-duration" min="1" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500">
+                </div>
+                <div>
+                    <label for="long-break-duration" class="block text-sm font-medium text-gray-300 mb-1">Istirahat Panjang (menit)</label>
+                    <input type="number" name="longBreak" id="long-break-duration" min="1" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500">
+                </div>
+                
+                <h4 class="text-lg font-semibold border-b border-gray-700 pb-2 pt-4">Suara</h4>
+                 <div>
+                    <label for="alarm-volume" class="block text-sm font-medium text-gray-300 mb-1">Volume Alarm</label>
+                    <input type="range" id="alarm-volume" min="0" max="1" step="0.05" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+                </div>
+                <div>
+                    <label for="alarm-sound-upload" class="block text-sm font-medium text-gray-300 mb-1">Unggah Suara Alarm (opsional)</label>
+                    <div class="flex gap-2">
+                        <input type="file" id="alarm-sound-upload" accept="audio/*" class="block w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-sky-500 file:text-white hover:file:bg-sky-600">
+                        <button type="button" id="reset-alarm-btn" class="p-2 bg-gray-700 rounded-lg hover:bg-gray-600" title="Reset to default sound">
+                             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v5h5M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/></svg>
+                        </button>
+                    </div>
+                    <p id="current-alarm-sound" class="text-xs text-gray-500 mt-1">Menggunakan suara default.</p>
+                </div>
+                
+                <button type="submit" class="w-full mt-4 bg-sky-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-sky-600 transition">Simpan Perubahan</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+
+        // --- WEB WORKER FOR BACKGROUND TIMER ---
+        // Create a self-contained worker using a Blob to avoid needing a separate file.
+        // This is the key to making the timer run in the background.
+        const workerScript = `
+            let interval = null;
+            self.onmessage = function(e) {
+                const { command, seconds } = e.data;
+                if (command === 'start') {
+                    let timeLeft = seconds;
+                    if (interval) clearInterval(interval);
+                    interval = setInterval(() => {
+                        self.postMessage({ type: 'tick', secondsLeft: timeLeft });
+                        if (timeLeft <= 0) {
+                            clearInterval(interval);
+                            interval = null;
+                            self.postMessage({ type: 'done' });
+                        }
+                        timeLeft--;
+                    }, 1000);
+                } else if (command === 'pause') {
+                    clearInterval(interval);
+                    interval = null;
+                } else if (command === 'reset') {
+                     clearInterval(interval);
+                     interval = null;
+                     self.postMessage({ type: 'tick', secondsLeft: seconds });
+                }
+            };
+        `;
+        const workerBlob = new Blob([workerScript], { type: 'application/javascript' });
+        const worker = new Worker(URL.createObjectURL(workerBlob));
+
+        // --- DOM ELEMENTS ---
+        const timeDisplay = document.getElementById('time-display');
+        const modeText = document.getElementById('mode-text');
+        const progressBar = document.getElementById('progress-bar');
+        const startPauseBtn = document.getElementById('start-pause-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const modeButtons = document.querySelectorAll('.mode-btn');
+        const pomodorosCompletedSpan = document.getElementById('pomodoros-completed');
+        const customAlarmSound = document.getElementById('custom-alarm-sound');
+        
+        const addTaskForm = document.getElementById('add-task-form');
+        const newTaskInput = document.getElementById('new-task-input');
+        const taskList = document.getElementById('task-list');
+
+        const totalFocusTimeSpan = document.getElementById('total-focus-time');
+        const totalTasksCompletedSpan = document.getElementById('total-tasks-completed');
+        const statsChart = document.getElementById('stats-chart');
+
+        const settingsModal = document.getElementById('settings-modal');
+        const settingsBtn = document.getElementById('settings-btn');
+        const closeSettingsBtn = document.getElementById('close-settings-btn');
+        const settingsForm = document.getElementById('settings-form');
+        const alarmVolumeSlider = document.getElementById('alarm-volume');
+        const alarmSoundUpload = document.getElementById('alarm-sound-upload');
+        const resetAlarmBtn = document.getElementById('reset-alarm-btn');
+        const currentAlarmSoundText = document.getElementById('current-alarm-sound');
+
+        const focusModeBtn = document.getElementById('focus-mode-btn');
+        const otherSections = document.getElementById('other-sections');
+        const sidebar = document.getElementById('sidebar');
+        const toggleSidebarBtn = document.getElementById('toggle-sidebar-btn');
+        const sidebarTitle = document.getElementById('sidebar-title');
+        const sidebarContent = document.getElementById('sidebar-content');
+        const sidebarButtons = document.querySelectorAll('#sidebar-buttons .sidebar-text');
+        const sidebarIconLeft = document.getElementById('sidebar-icon-left');
+        const sidebarIconRight = document.getElementById('sidebar-icon-right');
+
+        // --- STATE ---
+        let state = {
+            mode: 'work', // 'work', 'shortBreak', 'longBreak'
+            pomodorosToday: 0,
+            isActive: false,
+            durations: { work: 25, shortBreak: 5, longBreak: 15 },
+            secondsLeft: 25 * 60,
+            tasks: [],
+            stats: [], // { date: 'YYYY-MM-DD', pomodoros: N }
+            settings: {
+                alarmVolume: 0.75,
+                customAlarmSrc: null,
+                customAlarmName: null
+            }
+        };
+
+        const modeDetails = {
+            work: { text: 'Fokus', color: 'bg-sky-500' },
+            shortBreak: { text: 'Istirahat Singkat', color: 'bg-green-500' },
+            longBreak: { text: 'Istirahat Panjang', color: 'bg-indigo-500' },
+        };
+
+        // --- LOCAL STORAGE ---
+        function saveState() {
+            localStorage.setItem('pomodoroState', JSON.stringify(state));
+        }
+
+        function loadState() {
+            const savedState = localStorage.getItem('pomodoroState');
+            if (savedState) {
+                const parsedState = JSON.parse(savedState);
+                // Reset daily stats if it's a new day
+                const today = new Date().toISOString().slice(0, 10);
+                const lastDate = parsedState.stats.length > 0 ? parsedState.stats[parsedState.stats.length - 1].date : null;
+                if (lastDate !== today) {
+                    parsedState.pomodorosToday = 0;
+                }
+                state = { ...state, ...parsedState };
+            }
+        }
+
+        // --- AUDIO LOGIC ---
+        let synth;
+        function initializeSynth() {
+            if (window.Tone) {
+                synth = new Tone.Synth({
+                    oscillator: { type: 'sine' },
+                    envelope: { attack: 0.005, decay: 0.1, sustain: 0.3, release: 1 }
+                }).toDestination();
+            }
+        }
+
+        function playAlarm() {
+            // Request to start audio context on user interaction if not already running
+            if (window.Tone && Tone.context.state !== 'running') {
+                Tone.start();
+            }
+            
+            const volume = state.settings.alarmVolume;
+            if (state.settings.customAlarmSrc) {
+                customAlarmSound.src = state.settings.customAlarmSrc;
+                customAlarmSound.volume = volume;
+                customAlarmSound.play().catch(e => console.error("Error playing custom alarm:", e));
+            } else if (synth) {
+                synth.volume.value = Tone.gainToDb(volume);
+                synth.triggerAttackRelease("C5", "0.5");
+            }
+        }
+
+        // --- TIMER LOGIC (Receives messages from Worker) ---
+        worker.onmessage = function(e) {
+            const { type, secondsLeft } = e.data;
+            if (type === 'tick') {
+                state.secondsLeft = secondsLeft;
+                updateTimerDisplay();
+            } else if (type === 'done') {
+                playAlarm();
+                
+                // Show notification even if tab is inactive
+                if (Notification.permission === "granted") {
+                    new Notification("Sesi Selesai!", {
+                        body: state.mode === 'work' ? "Waktunya istirahat sejenak." : "Waktunya kembali fokus!",
+                        icon: './favicon.ico' // Optional: add an icon
+                    });
+                }
+
+                // Switch modes automatically
+                if (state.mode === 'work') {
+                    state.pomodorosToday++;
+                    updateStats();
+                    if (state.pomodorosToday > 0 && state.pomodorosToday % 4 === 0) {
+                        switchMode('longBreak');
+                    } else {
+                        switchMode('shortBreak');
+                    }
+                } else {
+                    switchMode('work');
+                }
+                saveState();
+            }
+        };
+
+        function updateTimerDisplay() {
+            const mins = Math.floor(state.secondsLeft / 60);
+            const secs = state.secondsLeft % 60;
+            const timeString = `${mins < 10 ? '0' : ''}${mins}:${secs < 10 ? '0' : ''}${secs}`;
+            timeDisplay.textContent = timeString;
+            document.title = `${timeString} - ${modeDetails[state.mode].text}`;
+            
+            const totalSeconds = state.durations[state.mode] * 60;
+            const progress = totalSeconds > 0 ? ((totalSeconds - state.secondsLeft) / totalSeconds) * 100 : 0;
+            progressBar.style.width = `${progress}%`;
+        }
+
+        function switchMode(newMode) {
+            state.mode = newMode;
+            state.isActive = false;
+            worker.postMessage({ command: 'pause' }); // Tell worker to stop current interval
+            
+            state.secondsLeft = state.durations[newMode] * 60;
+            
+            // Update UI
+            modeText.textContent = modeDetails[newMode].text;
+            progressBar.className = `h-2.5 rounded-full transition-all duration-500 ${modeDetails[newMode].color}`;
+            startPauseBtn.textContent = 'START';
+            
+            modeButtons.forEach(btn => {
+                btn.classList.remove('bg-sky-500', 'bg-green-500', 'bg-indigo-500', 'text-white');
+                btn.classList.add('bg-gray-700', 'hover:bg-gray-600');
+                if (btn.dataset.mode === newMode) {
+                    btn.classList.add(modeDetails[newMode].color, 'text-white');
+                    btn.classList.remove('bg-gray-700', 'hover:bg-gray-600');
+                }
+            });
+
+            updateTimerDisplay();
+        }
+
+        function handleStartPause() {
+            // Ensure audio can play after a user action
+            if (window.Tone && Tone.context.state !== 'running') {
+                Tone.start();
+            }
+            state.isActive = !state.isActive;
+            if (state.isActive) {
+                startPauseBtn.textContent = 'PAUSE';
+                // Send 'start' command to worker with current time left
+                worker.postMessage({ command: 'start', seconds: state.secondsLeft });
+            } else {
+                startPauseBtn.textContent = 'START';
+                // Send 'pause' command to worker
+                worker.postMessage({ command: 'pause' });
+            }
+        }
+
+        function handleReset() {
+            state.isActive = false;
+            startPauseBtn.textContent = 'START';
+            state.secondsLeft = state.durations[state.mode] * 60;
+            // Send 'reset' command to worker
+            worker.postMessage({ command: 'reset', seconds: state.secondsLeft });
+            updateTimerDisplay();
+        }
+
+        // --- TO-DO LIST LOGIC ---
+        function renderTasks() {
+            taskList.innerHTML = '';
+            if (state.tasks.length === 0) {
+                taskList.innerHTML = `<li class="text-gray-500 text-center p-4">Belum ada tugas.</li>`;
+            }
+            state.tasks.forEach(task => {
+                const li = document.createElement('li');
+                li.className = 'flex items-center bg-gray-700/50 p-3 rounded-lg';
+                li.dataset.id = task.id;
+                li.innerHTML = `
+                    <input type="checkbox" ${task.completed ? 'checked' : ''} class="task-checkbox w-5 h-5 rounded text-sky-500 bg-gray-800 border-gray-600 focus:ring-sky-600">
+                    <span class="ml-3 flex-grow ${task.completed ? 'line-through text-gray-500' : ''}">${task.text}</span>
+                    <button class="delete-task-btn text-gray-500 hover:text-red-500">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
+                    </button>
+                `;
+                taskList.appendChild(li);
+            });
+            updateStats();
+        }
+
+        function handleAddTask(e) {
+            e.preventDefault();
+            const text = newTaskInput.value.trim();
+            if (text) {
+                state.tasks.push({ id: Date.now(), text, completed: false });
+                newTaskInput.value = '';
+                renderTasks();
+                saveState();
+            }
+        }
+
+        function handleTaskListClick(e) {
+            const li = e.target.closest('li');
+            if (!li) return;
+            const id = parseInt(li.dataset.id);
+            const task = state.tasks.find(t => t.id === id);
+
+            if (e.target.matches('.task-checkbox')) {
+                if (task) task.completed = !task.completed;
+            } else if (e.target.closest('.delete-task-btn')) {
+                state.tasks = state.tasks.filter(t => t.id !== id);
+            }
+            renderTasks();
+            saveState();
+        }
+
+        // --- STATS LOGIC ---
+        function updateStats() {
+            const todayStr = new Date().toISOString().slice(0, 10);
+            let todayStat = state.stats.find(s => s.date === todayStr);
+            if (todayStat) {
+                todayStat.pomodoros = state.pomodorosToday;
+            } else {
+                state.stats.push({ date: todayStr, pomodoros: state.pomodorosToday });
+            }
+            // Keep stats for the last 7 days
+            state.stats = state.stats.slice(-7);
+
+            const totalFocusMinutes = state.stats.reduce((acc, day) => acc + (day.pomodoros * state.durations.work), 0);
+            const tasksCompleted = state.tasks.filter(t => t.completed).length;
+            
+            pomodorosCompletedSpan.textContent = state.pomodorosToday;
+            totalFocusTimeSpan.textContent = `${totalFocusMinutes} menit`;
+            totalTasksCompletedSpan.textContent = tasksCompleted;
+            
+            renderChart();
+        }
+
+        function renderChart() {
+            statsChart.innerHTML = '';
+            const dayNames = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+            const last7Days = [...Array(7)].map((_, i) => {
+                const d = new Date();
+                d.setDate(d.getDate() - i);
+                return d.toISOString().slice(0, 10);
+            }).reverse();
+
+            const chartData = last7Days.map(dateStr => {
+                const dayStat = state.stats.find(s => s.date === dateStr);
+                const date = new Date(dateStr + 'T00:00:00'); // Ensure correct day
+                return {
+                    name: dayNames[date.getDay()],
+                    pomodoros: dayStat ? dayStat.pomodoros : 0
+                };
+            });
+            
+            const maxPomos = Math.max(...chartData.map(d => d.pomodoros), 1);
+
+            chartData.forEach(day => {
+                const barHeight = (day.pomodoros / maxPomos) * 100;
+                const barContainer = document.createElement('div');
+                barContainer.className = 'flex flex-col items-center h-full w-full justify-end';
+                barContainer.innerHTML = `
+                    <div class="w-3/4 bg-sky-500 rounded-t-md transition-all duration-300" style="height: ${barHeight}%" title="${day.name}: ${day.pomodoros} sesi"></div>
+                    <span class="text-xs text-gray-400 mt-1">${day.name}</span>
+                `;
+                statsChart.appendChild(barContainer);
+            });
+        }
+
+        // --- SETTINGS LOGIC ---
+        function handleSettingsSave(e) {
+            e.preventDefault();
+            state.durations.work = parseInt(settingsForm.elements['work'].value);
+            state.durations.shortBreak = parseInt(settingsForm.elements['shortBreak'].value);
+            state.durations.longBreak = parseInt(settingsForm.elements['longBreak'].value);
+            state.settings.alarmVolume = parseFloat(alarmVolumeSlider.value);
+            
+            settingsModal.classList.add('hidden');
+            saveState();
+            // Apply new duration if timer isn't active
+            if (!state.isActive) {
+                switchMode(state.mode); 
+            }
+        }
+
+        function openSettingsModal() {
+            settingsForm.elements['work'].value = state.durations.work;
+            settingsForm.elements['shortBreak'].value = state.durations.shortBreak;
+            settingsForm.elements['longBreak'].value = state.durations.longBreak;
+            alarmVolumeSlider.value = state.settings.alarmVolume;
+            updateAlarmSoundUI();
+            settingsModal.classList.remove('hidden');
+        }
+
+        function handleAlarmUpload(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    state.settings.customAlarmSrc = event.target.result;
+                    state.settings.customAlarmName = file.name;
+                    saveState();
+                    updateAlarmSoundUI();
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+        
+        function resetAlarmSound() {
+            state.settings.customAlarmSrc = null;
+            state.settings.customAlarmName = null;
+            alarmSoundUpload.value = ''; // Reset file input
+            saveState();
+            updateAlarmSoundUI();
+        }
+
+        function updateAlarmSoundUI() {
+             if (state.settings.customAlarmName) {
+                currentAlarmSoundText.textContent = `File: ${state.settings.customAlarmName}`;
+                currentAlarmSoundText.classList.remove('text-gray-500');
+                currentAlarmSoundText.classList.add('text-sky-400');
+            } else {
+                currentAlarmSoundText.textContent = 'Menggunakan suara default.';
+                currentAlarmSoundText.classList.add('text-gray-500');
+                currentAlarmSoundText.classList.remove('text-sky-400');
+            }
+        }
+
+        // --- UI & EVENT LISTENERS ---
+        function toggleFocusMode() {
+            document.body.classList.toggle('focus-mode-active');
+            otherSections.classList.toggle('hidden');
+            sidebar.classList.toggle('hidden');
+        }
+
+        function toggleSidebar() {
+            const isCollapsed = sidebar.classList.contains('w-16');
+            sidebar.classList.toggle('w-64', isCollapsed);
+            sidebar.classList.toggle('w-16', !isCollapsed);
+            
+            sidebarTitle.classList.toggle('hidden');
+            sidebarContent.classList.toggle('hidden');
+            sidebarButtons.forEach(text => text.classList.toggle('hidden'));
+
+            sidebarIconLeft.classList.toggle('hidden');
+            sidebarIconRight.classList.toggle('hidden');
+        }
+
+        // Initial Setup
+        function init() {
+            loadState();
+            initializeSynth();
+
+            // Request notification permission on load
+            if (Notification.permission !== "granted" && Notification.permission !== "denied") {
+                Notification.requestPermission();
+            }
+
+            startPauseBtn.addEventListener('click', handleStartPause);
+            resetBtn.addEventListener('click', handleReset);
+            modeButtons.forEach(btn => btn.addEventListener('click', () => switchMode(btn.dataset.mode)));
+            
+            addTaskForm.addEventListener('submit', handleAddTask);
+            taskList.addEventListener('click', handleTaskListClick);
+
+            settingsBtn.addEventListener('click', openSettingsModal);
+            closeSettingsBtn.addEventListener('click', () => settingsModal.classList.add('hidden'));
+            settingsForm.addEventListener('submit', handleSettingsSave);
+            alarmSoundUpload.addEventListener('change', handleAlarmUpload);
+            resetAlarmBtn.addEventListener('click', resetAlarmSound);
+            
+            focusModeBtn.addEventListener('click', toggleFocusMode);
+            toggleSidebarBtn.addEventListener('click', toggleSidebar);
+
+            // Set initial state from loaded data
+            switchMode(state.mode);
+            renderTasks();
+            updateStats();
+        }
+
+        init();
+    });
+    </script>
+</body>
+</html>
